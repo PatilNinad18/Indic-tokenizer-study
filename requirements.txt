@@ -1,0 +1,12 @@
+# Core (CPU only, no GPU or PyTorch needed: we only use tokenizers)
+sentencepiece>=0.2.0
+protobuf  # Required for SentencePiece token offsets during evaluation
+transformers>=4.40
+tokenizers>=0.19
+datasets>=2.18
+pandas>=2.0
+numpy>=1.26
+matplotlib>=3.8
+PyYAML>=6.0
+# Testing
+pytest>=8.0

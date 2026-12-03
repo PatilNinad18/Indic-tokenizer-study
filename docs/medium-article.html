@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>I Trained a Custom Tokenizer That Uses 75% Fewer Tokens Than Qwen2.5 on Four Indian Languages</title>
+<style>
+:root { color-scheme: light; color: #202420; background: #fff; }
+body { margin: 0; font: 18px/1.65 Georgia, serif; }
+article { box-sizing: border-box; max-width: 860px; margin: auto; padding: 44px clamp(20px, 5vw, 56px) 70px; }
+h1, h2, h3, .dek { font-family: system-ui, sans-serif; line-height: 1.24; }
+h1 { font-size: clamp(2rem, 5vw, 3.1rem); letter-spacing: -.04em; margin: 0 0 12px; }
+.dek { color: #4d5c50; font-size: 1.2rem; margin: 0 0 26px; }
+h2 { font-size: 1.55rem; margin: 42px 0 15px; }
+h3 { font-size: 1.12rem; margin: 32px 0 10px; }
+p, ul, ol { margin: 0 0 16px; }
+hr { border: 0; border-top: 1px solid #dce6df; margin: 32px 0; }
+li { margin-bottom: 7px; }
+a { color: #116147; }
+figure { margin: 28px 0 34px; }
+img { display: block; width: 100%; height: auto; }
+figcaption { color: #4d5c50; font: .85rem/1.45 system-ui, sans-serif; margin-top: 7px; }
+.table-block { margin: 16px 0 26px; }
+.scroll { overflow-x: auto; }
+table caption { text-align: left; font-weight: 650; margin-bottom: 8px; }
+.table-download { display: inline-block; margin-top: 6px; font: .84rem/1.4 system-ui, sans-serif; }
+table { border-collapse: collapse; font: .86rem/1.4 system-ui, sans-serif; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; vertical-align: top; border-bottom: 1px solid #dce6df; padding: 8px 9px; }
+th:first-child { text-align: left; }
+thead { background: #edf4ef; }
+code { font-size: .94em; background: #f0f4f1; padding: 0 .18em; }
+.actions { box-sizing: border-box; max-width: 860px; margin: auto; padding: 20px clamp(20px, 5vw, 56px) 0; font: .9rem/1.4 system-ui, sans-serif; }
+button { padding: .55em .8em; color: #fff; background: #116147; border: 0; border-radius: 4px; font: inherit; cursor: pointer; }
+#copy-status { margin-left: .6em; }
+@media print { .actions { display: none; } article { max-width: none; padding: 0; } figure { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<div class="actions">
+<button type="button" id="copy-article">Copy article for Medium</button>
+<span role="status" id="copy-status"></span>
+</div>
+<article>
+<h1>I Trained a Custom Tokenizer That Uses 75% Fewer Tokens Than Qwen2.5 on Four Indian Languages</h1>
+<p class="dek"><em>An empirical study of multilingual tokenization across Hindi, Marathi, Tamil, and Bengali using 797,888 training lines, six tokenizers, and over 600,000 held-out test words.</em></p>
+<hr />
+<p>Large language models do not read words the way humans do. Before a model processes a sentence, a tokenizer converts it into a sequence of smaller units called tokens.</p>
+<p>For some languages, this process is relatively efficient. For others, a single word can be fragmented into several tokens.</p>
+<p>This raises an interesting engineering question:</p>
+<p><strong>What happens when we design a tokenizer specifically for Indian languages instead of relying on a general-purpose multilingual vocabulary?</strong></p>
+<p>To investigate this, I trained three custom Byte Pair Encoding (BPE) tokenizers from scratch and evaluated them against the tokenizers of GPT-2, TinyLlama, and Qwen2.5 across four Indian languages.</p>
+<p>The results revealed a substantial difference in tokenization efficiency.</p>
+<p>On a held-out Wikipedia corpus containing 52,280 lines and 603,370 words, my custom 32K tokenizer produced approximately 1.02 million tokens, compared with 4.16 million tokens produced by Qwen2.5.</p>
+<p>That represents a <strong>75.49% reduction in token count</strong> on the same evaluation corpus.</p>
+<p>This article explores the methodology, results, trade-offs, limitations, and implications of that experiment.</p>
+<h2>1. The Hidden Problem With Multilingual Tokenization</h2>
+<p>Tokenization is one of the foundational components of modern language models, yet it often receives less attention than model architecture, parameter count, or fine-tuning techniques.</p>
+<p>Consider a simple Hindi sentence:</p>
+<p><strong>आज मौसम अच्छा है</strong></p>
+<p>Using my custom 32K tokenizer, the sentence is segmented into:</p>
+<p><code>▁आज · ▁मौसम · ▁अच्छा · ▁है</code></p>
+<p>Four whitespace-separated words are represented by four tokens. The ▁ symbol marks a word boundary in the SentencePiece representation.</p>
+<p>Depending on its vocabulary and segmentation rules, another tokenizer may represent the same sentence using substantially more tokens.</p>
+<p>This fragmentation matters because language models operate on token sequences rather than raw text.</p>
+<p>In principle, inefficient tokenization can influence:</p>
+<ul>
+<li>The amount of text that fits within a fixed context window.</li>
+<li>The sequence lengths encountered during model training.</li>
+<li>Computational and memory requirements.</li>
+<li>Token-based pricing for commercial AI services.</li>
+<li>The representation of linguistic and morphological structures.</li>
+</ul>
+<p>The relationship between language and tokenization efficiency has already been explored in research.</p>
+<p>Petrov et al., in <em>Language Model Tokenizers Introduce Unfairness Between Languages</em> (NeurIPS 2023), demonstrated substantial differences in tokenization lengths across languages.</p>
+<p>Similarly, Ahia et al., in <em>Do All Languages Cost the Same?</em> (EMNLP 2023), investigated how tokenization disparities influence the cost and utility of commercial language models.</p>
+<p>These findings motivated me to investigate how much tokenization efficiency could be improved through a vocabulary specialized for four Indian languages.</p>
+<h2>2. Research Objectives</h2>
+<p>The experiment was designed around four questions:</p>
+<ol>
+<li>Can a shared Indic-focused tokenizer produce shorter token sequences than the selected general-purpose pretrained tokenizers?</li>
+<li>How does increasing vocabulary size from 8K to 16K and 32K affect tokenization efficiency?</li>
+<li>Do Hindi, Marathi, Tamil, and Bengali benefit equally from vocabulary specialization?</li>
+<li>How does a specialized tokenizer compare with a general-purpose tokenizer of the same vocabulary size?</li>
+</ol>
+<p>The objective was not to build a better language model.</p>
+<p>Instead, the study isolates the tokenizer and evaluates how efficiently different vocabularies represent the same text.</p>
+<h2>3. Dataset Preparation</h2>
+<p>For this experiment, I used the Hindi, Marathi, Tamil, and Bengali configurations of the November 2023 Wikimedia Wikipedia snapshot.</p>
+<p>The languages cover three writing systems:</p>
+<ul>
+<li>Hindi and Marathi — Devanagari.</li>
+<li>Bengali — Bengali script.</li>
+<li>Tamil — Tamil script.</li>
+</ul>
+<p>Including Hindi and Marathi allowed the experiment to examine two languages sharing a script, while Tamil and Bengali introduced distinct writing systems and linguistic characteristics.</p>
+<h3>Data preprocessing</h3>
+<p>The dataset preparation pipeline included:</p>
+<ul>
+<li>Extracting and splitting Wikipedia text into lines.</li>
+<li>Applying Unicode NFC normalization.</li>
+<li>Filtering lines by length and script.</li>
+<li>Removing exact duplicates.</li>
+<li>Grouping lines that differ only in punctuation, case, symbols, or whitespace.</li>
+<li>Assigning these groups to training, validation, and test splits.</li>
+<li>Balancing the tokenizer training corpus across all four languages.</li>
+</ul>
+<p>The split targeted a 90:5:5 ratio using a fixed random seed of 42.</p>
+<p>Grouping normalized variants before splitting reduced the risk of closely related lines appearing across training and evaluation sets. However, this was a line-level rather than an article-level split, a limitation discussed later.</p>
+<h3>Dataset distribution</h3>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 01. Dataset distribution</caption>
+<thead>
+<tr>
+<th scope="col">Language</th>
+<th scope="col" style="text-align:right">Training lines</th>
+<th scope="col" style="text-align:right">Validation lines</th>
+<th scope="col" style="text-align:right">Test lines</th>
+<th scope="col" style="text-align:right">Test words</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Hindi</th>
+<td style="text-align:right">236,159</td>
+<td style="text-align:right">13,120</td>
+<td style="text-align:right">13,120</td>
+<td style="text-align:right">207,265</td>
+</tr>
+<tr>
+<th scope="row">Marathi</th>
+<td style="text-align:right">199,472</td>
+<td style="text-align:right">11,082</td>
+<td style="text-align:right">11,082</td>
+<td style="text-align:right">105,444</td>
+</tr>
+<tr>
+<th scope="row">Tamil</th>
+<td style="text-align:right">240,381</td>
+<td style="text-align:right">13,354</td>
+<td style="text-align:right">13,354</td>
+<td style="text-align:right">120,167</td>
+</tr>
+<tr>
+<th scope="row">Bengali</th>
+<td style="text-align:right">265,028</td>
+<td style="text-align:right">14,724</td>
+<td style="text-align:right">14,724</td>
+<td style="text-align:right">170,494</td>
+</tr>
+<tr>
+<th scope="row">Total</th>
+<td style="text-align:right">941,040</td>
+<td style="text-align:right">52,280</td>
+<td style="text-align:right">52,280</td>
+<td style="text-align:right">603,370</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/01-dataset-distribution.png" download>Download table 01 as PNG</a>
+</div>
+<p>To avoid allowing the largest language corpus to dominate vocabulary construction, I balanced the training data by selecting 199,472 lines from each language.</p>
+<p>This resulted in a shared training corpus containing:</p>
+<p><strong>797,888 training lines across four languages.</strong></p>
+<p>All three custom tokenizers were trained using this same balanced corpus.</p>
+<p>Equal line counts do not necessarily imply equal word counts or equal linguistic coverage, but they provide a consistent starting point for multilingual vocabulary construction.</p>
+<h2>4. Experimental Methodology</h2>
+<h3>Custom tokenizer training</h3>
+<p>I trained three tokenizers using SentencePiece with the Byte Pair Encoding algorithm.</p>
+<p>BPE constructs a vocabulary by repeatedly merging frequently occurring adjacent units. Over successive iterations, common character sequences, subwords, and words become reusable vocabulary entries.</p>
+<p>SentencePiece provides a language-independent framework for learning and applying these subword representations.</p>
+<p>The experimental configurations were:</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 02. Custom tokenizer configurations</caption>
+<thead>
+<tr>
+<th scope="col">Configuration</th>
+<th scope="col" style="text-align:right">Vocabulary size</th>
+<th scope="col">Algorithm</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Indic-BPE-8K</th>
+<td style="text-align:right">8,000</td>
+<td>BPE</td>
+</tr>
+<tr>
+<th scope="row">Indic-BPE-16K</th>
+<td style="text-align:right">16,000</td>
+<td>BPE</td>
+</tr>
+<tr>
+<th scope="row">Indic-BPE-32K</th>
+<td style="text-align:right">32,000</td>
+<td>BPE</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/02-custom-tokenizer-configurations.png" download>Download table 02 as PNG</a>
+</div>
+<p>The names Indic-BPE-8K, Indic-BPE-16K, and Indic-BPE-32K are used throughout this article to distinguish the three experimental configurations.</p>
+<p>All configurations used:</p>
+<ul>
+<li>The same balanced training corpus.</li>
+<li>The same preprocessing pipeline.</li>
+<li>Byte fallback.</li>
+<li>The preprocessed text's normalization.</li>
+<li>The same held-out evaluation datasets.</li>
+</ul>
+<p>Keeping the corpus and preprocessing consistent isolates vocabulary size as the primary experimental variable among the three custom tokenizers.</p>
+<h3>Pretrained baselines</h3>
+<p>I selected three existing tokenizers for comparison.</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 03. Pretrained baselines</caption>
+<thead>
+<tr>
+<th scope="col">Tokenizer</th>
+<th scope="col" style="text-align:right">Vocabulary size</th>
+<th scope="col">Role in benchmark</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">GPT-2</th>
+<td style="text-align:right">50,257</td>
+<td>Historical general-purpose baseline</td>
+</tr>
+<tr>
+<th scope="row">TinyLlama</th>
+<td style="text-align:right">32,000</td>
+<td>Vocabulary-size-matched baseline</td>
+</tr>
+<tr>
+<th scope="row">Qwen2.5-0.5B</th>
+<td style="text-align:right">151,665</td>
+<td>Large-vocabulary multilingual baseline</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/03-pretrained-baselines.png" download>Download table 03 as PNG</a>
+</div>
+<p>TinyLlama provides a particularly useful comparison because its vocabulary contains the same number of entries as my custom 32K tokenizer.</p>
+<p>However, their original training corpora, segmentation rules, and optimization objectives differ. This comparison controls for vocabulary size, not every aspect of tokenizer design.</p>
+<h2>5. Evaluation Metrics</h2>
+<p>Each tokenizer encoded the same held-out text, with automatically added beginning-of-sequence and end-of-sequence tokens excluded.</p>
+<p>The evaluation included the following metrics.</p>
+<h3>Token fertility</h3>
+<p>Token fertility measures the average number of tokens required to represent a whitespace-separated word.</p>
+<p><strong>Token fertility = Total generated tokens / Total words</strong></p>
+<p>Lower fertility indicates that fewer tokens are required to represent the evaluated text.</p>
+<p>This was the primary metric used throughout the study.</p>
+<h3>Word fragmentation rate</h3>
+<p>This measures the percentage of aligned words overlapped by two or more non-empty token spans.</p>
+<p>It helps distinguish how frequently a tokenizer splits words from how many pieces those words ultimately produce.</p>
+<h3>Tokens per line</h3>
+<p>This metric measures average sequence length per processed Wikipedia line.</p>
+<p>Median and 95th-percentile sequence lengths were also recorded to evaluate behavior beyond the mean.</p>
+<h3>Characters per token</h3>
+<p>This measures the number of Unicode code points represented per token, including spaces.</p>
+<p>Higher values generally indicate more compact representations within the same evaluation corpus.</p>
+<h3>Token-count reduction</h3>
+<p>The percentage reduction relative to a baseline was calculated as:</p>
+<p><strong>Reduction (%) = 100 × (Baseline tokens − Custom tokens) / Baseline tokens</strong></p>
+<h3>Pooled and macro averages</h3>
+<p>Two aggregation strategies were used:</p>
+<ul>
+<li>Pooled fertility: total generated tokens divided by total test words across all four languages.</li>
+<li>Macro fertility: the average of the four language-specific fertility scores.</li>
+</ul>
+<p>The pooled metric reflects the combined corpus, while the macro metric gives each language equal weight.</p>
+<h2>6. Main Results: 75% Fewer Tokens Than Qwen2.5</h2>
+<p>The custom 32K tokenizer achieved the lowest token fertility among all six evaluated tokenizers.</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 04. Pooled benchmark results</caption>
+<thead>
+<tr>
+<th scope="col">Tokenizer</th>
+<th scope="col" style="text-align:right">Total tokens</th>
+<th scope="col" style="text-align:right">Tokens per word</th>
+<th scope="col" style="text-align:right">Macro fertility</th>
+<th scope="col" style="text-align:right">Words split</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">GPT-2</th>
+<td style="text-align:right">8,103,419</td>
+<td style="text-align:right">13.4303</td>
+<td style="text-align:right">14.2705</td>
+<td style="text-align:right">97.82%</td>
+</tr>
+<tr>
+<th scope="row">TinyLlama</th>
+<td style="text-align:right">4,778,234</td>
+<td style="text-align:right">7.9192</td>
+<td style="text-align:right">8.2052</td>
+<td style="text-align:right">98.17%</td>
+</tr>
+<tr>
+<th scope="row">Qwen2.5</th>
+<td style="text-align:right">4,159,772</td>
+<td style="text-align:right">6.8942</td>
+<td style="text-align:right">7.1934</td>
+<td style="text-align:right">98.34%</td>
+</tr>
+<tr>
+<th scope="row">Indic-BPE-8K</th>
+<td style="text-align:right">1,347,056</td>
+<td style="text-align:right">2.2326</td>
+<td style="text-align:right">2.3087</td>
+<td style="text-align:right">58.95%</td>
+</tr>
+<tr>
+<th scope="row">Indic-BPE-16K</th>
+<td style="text-align:right">1,160,195</td>
+<td style="text-align:right">1.9229</td>
+<td style="text-align:right">1.9850</td>
+<td style="text-align:right">48.97%</td>
+</tr>
+<tr>
+<th scope="row"><strong>Indic-BPE-32K</strong></th>
+<td style="text-align:right"><strong>1,019,543</strong></td>
+<td style="text-align:right"><strong>1.6897</strong></td>
+<td style="text-align:right"><strong>1.7399</strong></td>
+<td style="text-align:right"><strong>40.04%</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/04-pooled-benchmark-results.png" download>Download table 04 as PNG</a>
+</div>
+<p>The specialized 32K tokenizer reduced the complete evaluation corpus from 4,159,772 Qwen2.5 tokens to 1,019,543 tokens.</p>
+<p>That is a difference of:</p>
+<p><strong>3,140,229 tokens on exactly the same text.</strong></p>
+<p>Relative to the three pretrained baselines, the custom 32K tokenizer achieved:</p>
+<ul>
+<li>87.42% fewer tokens than GPT-2.</li>
+<li>78.66% fewer tokens than TinyLlama.</li>
+<li>75.49% fewer tokens than Qwen2.5.</li>
+</ul>
+<p>Even the smallest custom vocabulary, containing only 8,000 entries, produced fewer tokens than every selected pretrained baseline.</p>
+<figure><img src="../plots/04_token_reduction_vs_baseline.png" alt="Three panels compare the three custom vocabulary sizes against GPT-2, TinyLlama, and Qwen2.5 across all four languages."><figcaption>Figure 1. Token-count reduction versus each pretrained baseline. Positive values indicate fewer tokens.</figcaption></figure>
+<p>These results demonstrate that vocabulary specialization can substantially improve token-count efficiency within the target language distribution.</p>
+<p>They do not establish that specialized tokenizers are universally superior.</p>
+<h2>7. Language-Level Analysis</h2>
+<p>The benefits of vocabulary specialization were consistent across all four languages, although their magnitude varied.</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 05. Tokens per word by language</caption>
+<thead>
+<tr>
+<th scope="col">Tokenizer</th>
+<th scope="col" style="text-align:right">Hindi</th>
+<th scope="col" style="text-align:right">Marathi</th>
+<th scope="col" style="text-align:right">Tamil</th>
+<th scope="col" style="text-align:right">Bengali</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">GPT-2</th>
+<td style="text-align:right">8.2092</td>
+<td style="text-align:right">11.0082</td>
+<td style="text-align:right">24.1322</td>
+<td style="text-align:right">13.7325</td>
+</tr>
+<tr>
+<th scope="row">TinyLlama</th>
+<td style="text-align:right">5.7672</td>
+<td style="text-align:right">7.5892</td>
+<td style="text-align:right">10.6484</td>
+<td style="text-align:right">8.8159</td>
+</tr>
+<tr>
+<th scope="row">Qwen2.5</th>
+<td style="text-align:right">4.9460</td>
+<td style="text-align:right">6.6748</td>
+<td style="text-align:right">9.8089</td>
+<td style="text-align:right">7.3441</td>
+</tr>
+<tr>
+<th scope="row">Indic-BPE-8K</th>
+<td style="text-align:right">1.7888</td>
+<td style="text-align:right">2.3462</td>
+<td style="text-align:right">2.7928</td>
+<td style="text-align:right">2.3069</td>
+</tr>
+<tr>
+<th scope="row">Indic-BPE-16K</th>
+<td style="text-align:right">1.5766</td>
+<td style="text-align:right">2.0238</td>
+<td style="text-align:right">2.3816</td>
+<td style="text-align:right">1.9580</td>
+</tr>
+<tr>
+<th scope="row"><strong>Indic-BPE-32K</strong></th>
+<td style="text-align:right"><strong>1.4259</strong></td>
+<td style="text-align:right"><strong>1.7794</strong></td>
+<td style="text-align:right"><strong>2.0602</strong></td>
+<td style="text-align:right"><strong>1.6939</strong></td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/05-tokens-per-word-by-language.png" download>Download table 05 as PNG</a>
+</div>
+<p><em>All values represent average tokens per whitespace-separated word. Lower is better.</em></p>
+<figure><img src="../plots/01_tokens_per_word.png" alt="The custom 32K tokenizer has the shortest tokens-per-word bar for Hindi, Marathi, Tamil, and Bengali."><figcaption>Figure 2. Tokens per whitespace-separated word by language and tokenizer.</figcaption></figure>
+<h3>Hindi</h3>
+<p>Hindi achieved the lowest fertility among the four languages.</p>
+<p>The custom 32K tokenizer required approximately 1.43 tokens per word, compared with 4.95 for Qwen2.5.</p>
+<p>This represents a 71.17% reduction in token count.</p>
+<h3>Marathi</h3>
+<p>Marathi achieved approximately 1.78 tokens per word, compared with 6.67 for Qwen2.5.</p>
+<p>The specialized vocabulary reduced token count by 73.34%.</p>
+<p>Although Hindi and Marathi share the Devanagari script, their fertility scores differ. This illustrates why sharing a writing system does not guarantee identical tokenization behavior.</p>
+<h3>Tamil</h3>
+<p>Tamil exhibited the largest relative improvement against GPT-2 and Qwen2.5. Against TinyLlama, Bengali narrowly led Tamil, with reductions of 80.79% and 80.65%, respectively.</p>
+<p>The custom 32K tokenizer reduced fertility from 9.81 to 2.06 compared with Qwen2.5.</p>
+<p>This represents a 79.00% reduction.</p>
+<p>Compared with GPT-2, the reduction was approximately 91.46%.</p>
+<p>Tamil nevertheless retained the highest fertility among the four languages under the specialized tokenizer.</p>
+<p>Its morphological structure and word formation patterns are possible contributors, but this experiment does not isolate those factors. Establishing causality would require a separate linguistic analysis.</p>
+<h3>Bengali</h3>
+<p>Bengali achieved approximately 1.69 tokens per word, compared with 7.34 for Qwen2.5.</p>
+<p>This represents a 76.93% reduction.</p>
+<p>The improvements across all four languages suggest that a shared specialized vocabulary can substantially reduce token counts even when the corpus contains multiple scripts.</p>
+<figure><img src="../plots/06_heatmap_tokens_per_word.png" alt="A six-by-four heatmap shows the custom 32K tokenizer has the lowest tokens per word in every language."><figcaption>Figure 3. Tokens per word across all 24 tokenizer–language combinations.</figcaption></figure>
+<h2>8. Why Vocabulary Size Alone Is Not Enough</h2>
+<p>One of the most interesting results emerged from comparing vocabulary size with tokenization efficiency.</p>
+<p>Qwen2.5 has a vocabulary containing 151,665 entries.</p>
+<p>My smallest custom tokenizer contains only 8,000 entries.</p>
+<p>Despite having a vocabulary approximately 19 times smaller, Indic-BPE-8K achieved:</p>
+<ul>
+<li>2.23 tokens per word.</li>
+<li>Compared with Qwen2.5's 6.89 tokens per word.</li>
+</ul>
+<p>The equal-size comparison with TinyLlama is also informative.</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 06. 32K tokenizer comparison</caption>
+<thead>
+<tr>
+<th scope="col">Metric</th>
+<th scope="col" style="text-align:right">TinyLlama</th>
+<th scope="col" style="text-align:right">Indic-BPE-32K</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Vocabulary size</th>
+<td style="text-align:right">32,000</td>
+<td style="text-align:right">32,000</td>
+</tr>
+<tr>
+<th scope="row">Pooled fertility</th>
+<td style="text-align:right">7.9192</td>
+<td style="text-align:right">1.6897</td>
+</tr>
+<tr>
+<th scope="row">Total test tokens</th>
+<td style="text-align:right">4,778,234</td>
+<td style="text-align:right">1,019,543</td>
+</tr>
+<tr>
+<th scope="row">Word fragmentation</th>
+<td style="text-align:right">98.17%</td>
+<td style="text-align:right">40.04%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/06-same-vocabulary-size-comparison.png" download>Download table 06 as PNG</a>
+</div>
+<p>With the same vocabulary size, the specialized tokenizer produced 78.66% fewer tokens on the evaluation corpus.</p>
+<p>The results highlight an important distinction:</p>
+<p><strong>Vocabulary capacity and vocabulary allocation are not the same thing.</strong></p>
+<p>A large vocabulary does not automatically guarantee efficient representation of every language. The distribution of training data and the vocabulary learning process also matter.</p>
+<p>General-purpose tokenizers allocate capacity across many languages, domains, and text patterns. The custom tokenizers in this experiment allocate their capacity primarily to the four target languages.</p>
+<p>This specialization is an advantage on the selected corpus, but its potential disadvantages outside the target distribution remain unmeasured.</p>
+<h2>9. Vocabulary Scaling: From 8K to 32K</h2>
+<p>To investigate how vocabulary capacity affects tokenization, I trained three configurations on identical training data.</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 07. Results at 8K, 16K, and 32K</caption>
+<thead>
+<tr>
+<th scope="col">Vocabulary</th>
+<th scope="col" style="text-align:right">Pooled fertility</th>
+<th scope="col" style="text-align:right">Total tokens</th>
+<th scope="col" style="text-align:right">Words split</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">8K</th>
+<td style="text-align:right">2.2326</td>
+<td style="text-align:right">1,347,056</td>
+<td style="text-align:right">58.95%</td>
+</tr>
+<tr>
+<th scope="row">16K</th>
+<td style="text-align:right">1.9229</td>
+<td style="text-align:right">1,160,195</td>
+<td style="text-align:right">48.97%</td>
+</tr>
+<tr>
+<th scope="row">32K</th>
+<td style="text-align:right">1.6897</td>
+<td style="text-align:right">1,019,543</td>
+<td style="text-align:right">40.04%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/07-vocabulary-scaling.png" download>Download table 07 as PNG</a>
+</div>
+<p>Increasing the vocabulary from 8K to 32K reduced the total token count by 327,513 tokens, or approximately 24.31%.</p>
+<p>The improvement from 8K to 16K was approximately 13.87%.</p>
+<p>Increasing the vocabulary from 16K to 32K produced a further reduction of approximately 12.12%.</p>
+<p>Every language benefited from each vocabulary increase.</p>
+<figure><img src="../plots/05_vocab_size_vs_tokens_per_word.png" alt="The Hindi, Marathi, Tamil, and Bengali curves all slope down from 8K to 16K and from 16K to 32K."><figcaption>Figure 4. Tokens per word at each custom vocabulary size on the same held-out text.</figcaption></figure>
+<p>However, vocabulary size introduces additional engineering trade-offs when a tokenizer is integrated into a language model.</p>
+<p>A larger vocabulary can reduce sequence lengths but may increase embedding-table and output-layer parameter requirements.</p>
+<p>Consequently, selecting an optimal vocabulary requires balancing:</p>
+<ul>
+<li>Token fertility.</li>
+<li>Vocabulary coverage.</li>
+<li>Model parameter budgets.</li>
+<li>Memory requirements.</li>
+<li>Training and inference performance.</li>
+<li>Downstream task quality.</li>
+</ul>
+<p>The 32K configuration was the most token-efficient among the three configurations tested. This does not establish 32K as the globally optimal vocabulary size.</p>
+<h2>10. Beyond Token Counts: Fragmentation and Sequence Length</h2>
+<h3>Word fragmentation</h3>
+<p>The custom 32K tokenizer reduced the pooled word-fragmentation rate to 40.04%.</p>
+<p>For Qwen2.5, the corresponding rate was 98.34%.</p>
+<p>The language-specific fragmentation rates for the custom 32K tokenizer were:</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 08. Word fragmentation by language</caption>
+<thead>
+<tr>
+<th scope="col">Language</th>
+<th scope="col" style="text-align:right">Words fragmented</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Hindi</th>
+<td style="text-align:right">26.14%</td>
+</tr>
+<tr>
+<th scope="row">Marathi</th>
+<td style="text-align:right">46.40%</td>
+</tr>
+<tr>
+<th scope="row">Tamil</th>
+<td style="text-align:right">58.33%</td>
+</tr>
+<tr>
+<th scope="row">Bengali</th>
+<td style="text-align:right">40.11%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/08-word-fragmentation-by-language.png" download>Download table 08 as PNG</a>
+</div>
+<p>This indicates that vocabulary specialization affected not only the number of generated tokens but also how frequently words were broken into multiple pieces.</p>
+<figure><img src="../plots/03_multi_token_word_pct.png" alt="Across all four languages, the custom 32K tokenizer splits a smaller share of words than the three pretrained baselines."><figcaption>Figure 5. Percentage of aligned words split into two or more token pieces.</figcaption></figure>
+<p>However, reduced fragmentation is not automatically equivalent to better linguistic representation.</p>
+<p>Subword segmentation can be beneficial for representing morphology, rare words, and unseen word forms.</p>
+<p>A separate linguistic and downstream evaluation would be required to establish whether the resulting segmentation improves language understanding.</p>
+<h3>Sequence-length distribution</h3>
+<p>Mean fertility is useful, but sequence-length distributions provide additional insight.</p>
+<p>For Hindi, the following results were observed:</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 09. Hindi sequence-length distribution</caption>
+<thead>
+<tr>
+<th scope="col">Metric</th>
+<th scope="col" style="text-align:right">Qwen2.5</th>
+<th scope="col" style="text-align:right">Indic-BPE-32K</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Mean tokens per line</th>
+<td style="text-align:right">78.13</td>
+<td style="text-align:right">22.53</td>
+</tr>
+<tr>
+<th scope="row">Median tokens per line</th>
+<td style="text-align:right">65</td>
+<td style="text-align:right">19</td>
+</tr>
+<tr>
+<th scope="row">95th percentile</th>
+<td style="text-align:right">185</td>
+<td style="text-align:right">54</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/09-hindi-sequence-length.png" download>Download table 09 as PNG</a>
+</div>
+<p>The reduction extends beyond average sequence length to the upper portion of the distribution.</p>
+<figure><img src="../plots/02_tokens_per_sentence.png" alt="The custom 32K tokenizer has the lowest mean token count per line in all four languages."><figcaption>Figure 6. Mean tokens per processed Wikipedia line by language and tokenizer.</figcaption></figure>
+<p>This is potentially relevant to applications where longer sequences encounter context-window constraints or introduce additional processing requirements.</p>
+<p>No runtime or memory benchmark was performed in this study.</p>
+<h2>11. What Could This Mean for LLM Engineering?</h2>
+<p>Although this experiment evaluates tokenizers rather than language models, the results suggest several directions worth investigating.</p>
+<h3>More efficient context utilization</h3>
+<p>A tokenizer producing fewer tokens for a given text could allow a model trained with that tokenizer to process more text within the same token budget.</p>
+<p>For example, a simplified projection using the observed pooled fertility scores gives:</p>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 10. Estimated words within a 4,096-token budget</caption>
+<thead>
+<tr>
+<th scope="col">Metric</th>
+<th scope="col" style="text-align:right">Qwen2.5 tokenizer</th>
+<th scope="col" style="text-align:right">Indic-BPE-32K</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Tokens per word</th>
+<td style="text-align:right">6.8942</td>
+<td style="text-align:right">1.6897</td>
+</tr>
+<tr>
+<th scope="row">Estimated words within 4,096 tokens</th>
+<td style="text-align:right">594</td>
+<td style="text-align:right">2,424</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/10-estimated-context-capacity.png" download>Download table 10 as PNG</a>
+</div>
+<p>Under these assumptions, the specialized tokenizer could represent approximately 4.08 times as many whitespace-separated words within the same token budget.</p>
+<p>This is an illustrative calculation based on corpus averages, not a measured context-window experiment. Actual capacity depends on the input distribution, special tokens, formatting, and model architecture.</p>
+<h3>Potential computational benefits</h3>
+<p>Transformer models process token sequences. Shorter sequences can potentially reduce computational requirements and memory usage, particularly during attention computations.</p>
+<p>However, shorter sequences alone do not guarantee faster inference.</p>
+<p>A meaningful systems comparison would need to control for model architecture, hidden dimensions, vocabulary size, hardware, batching, attention implementation, and output-generation behavior.</p>
+<h3>Potential implications for multilingual AI</h3>
+<p>Token-based commercial pricing can make inefficient tokenization relevant to multilingual accessibility.</p>
+<p>Research by Petrov et al. and Ahia et al. has examined this broader problem.</p>
+<p>The results of this experiment reinforce the importance of studying language-specific vocabulary allocation when developing multilingual language models.</p>
+<p>Nevertheless, a 75.49% reduction in token count must not be interpreted as a demonstrated 75.49% reduction in deployment cost.</p>
+<p>No commercial API pricing, model training cost, or inference cost was measured.</p>
+<h2>12. Can This Tokenizer Replace Qwen2.5's Existing Tokenizer?</h2>
+<p>Not directly.</p>
+<p>A pretrained language model learns associations between its tokenizer's token IDs and the corresponding embedding vectors and model parameters.</p>
+<p>Replacing its tokenizer with an independently trained vocabulary changes those associations.</p>
+<p>Even if both tokenizers have the same vocabulary size, their token IDs do not necessarily represent the same text.</p>
+<p>Integrating a new tokenizer into a language model could require techniques such as:</p>
+<ul>
+<li>Vocabulary and embedding adaptation.</li>
+<li>Initializing embeddings for new vocabulary entries.</li>
+<li>Continued pretraining.</li>
+<li>Training a language model from scratch.</li>
+<li>Evaluating language-model quality and downstream performance.</li>
+</ul>
+<p>This is an important distinction between tokenizer research and language-model research.</p>
+<p>My experiment demonstrates improvements in the representation of text, not improvements in the intelligence or predictive accuracy of an existing LLM.</p>
+<h2>13. Relationship to Existing Research</h2>
+<p>Language-specific tokenization is an active area of research rather than an unexplored problem.</p>
+<p>Earlier work has investigated multilingual tokenization disparities, commercial API cost differences, vocabulary construction, and language-aware segmentation.</p>
+<p>More recent Indic-focused research, including <em>IndicSuperTokenizer: An Optimized Tokenizer for Indic Multilingual LLMs</em>, has explored specialized tokenization methods across a broader range of Indian languages.</p>
+<p>AI4Bharat's IndicBERT also provides a relevant example of language-focused vocabulary development.</p>
+<p>The contribution of this project is narrower:</p>
+<ul>
+<li>An empirical comparison across four Indian languages.</li>
+<li>Three vocabulary sizes trained on the same balanced corpus.</li>
+<li>A consistent evaluation against three selected pretrained tokenizers.</li>
+<li>Language-level and pooled measurements of fertility and fragmentation.</li>
+<li>A documented experimental procedure with recorded reproducibility metadata.</li>
+</ul>
+<p>The project does not claim a new tokenization algorithm or state-of-the-art performance across Indic languages.</p>
+<p>Its purpose is to investigate vocabulary specialization and scaling through a controlled, interpretable engineering experiment.</p>
+<h2>14. Limitations and Threats to Validity</h2>
+<p>The benchmark has several limitations that are important for interpreting its findings.</p>
+<h3>Domain-specific evaluation</h3>
+<p>Both training and evaluation data originate from Wikipedia.</p>
+<p>The results may not generalize to conversational text, social media, news articles, technical documents, or code-mixed language.</p>
+<p>An independent out-of-domain evaluation is needed.</p>
+<h3>Line-level data splitting</h3>
+<p>Although exact duplicates were removed and normalized variants were grouped before splitting, lines originating from the same Wikipedia article could still appear across different splits.</p>
+<p>An article-level split would provide a stronger test of generalization.</p>
+<p>The current scores should therefore be understood as held-out line-level results.</p>
+<h3>Baseline selection</h3>
+<p>The pretrained baselines were designed for broader text distributions.</p>
+<p>The custom tokenizers were trained specifically on the four evaluation languages, giving them an inherent specialization advantage.</p>
+<p>A more comprehensive benchmark should include Indic-focused tokenizers such as AI4Bharat's IndicBERT tokenizer and newer language-specialized alternatives.</p>
+<h3>Limited language coverage</h3>
+<p>The study covers four Indian languages rather than the full diversity of Indic languages.</p>
+<p>The findings cannot automatically be generalized to Telugu, Kannada, Malayalam, Gujarati, Urdu, or other languages.</p>
+<h3>Word-count methodology</h3>
+<p>Word counts are based on whitespace separation.</p>
+<p>Differences in punctuation, morphology, orthography, and word formation can affect comparisons across languages.</p>
+<p>Consequently, within-language comparisons on identical text are more directly interpretable than comparisons between languages.</p>
+<h3>No downstream model evaluation</h3>
+<p>This research does not measure:</p>
+<ul>
+<li>Perplexity or language-model quality.</li>
+<li>Text generation quality.</li>
+<li>Translation accuracy.</li>
+<li>Reasoning ability.</li>
+<li>Training throughput.</li>
+<li>Inference latency.</li>
+<li>GPU memory consumption.</li>
+<li>Actual deployment cost.</li>
+</ul>
+<p>Tokenization efficiency is only one dimension of language-model performance.</p>
+<h2>15. Reproducibility</h2>
+<p>The experiment was implemented using Python and open-source NLP tooling.</p>
+<h3>Experimental environment</h3>
+<div class="table-block">
+<div class="scroll">
+<table>
+<caption>Table 11. Experimental environment</caption>
+<thead>
+<tr>
+<th scope="col">Component</th>
+<th scope="col">Version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<th scope="row">Python</th>
+<td>3.13.1</td>
+</tr>
+<tr>
+<th scope="row">SentencePiece</th>
+<td>0.2.3</td>
+</tr>
+<tr>
+<th scope="row">Transformers</th>
+<td>5.24.1</td>
+</tr>
+<tr>
+<th scope="row">Tokenizers</th>
+<td>0.23.3</td>
+</tr>
+<tr>
+<th scope="row">Random seed</th>
+<td>42</td>
+</tr>
+</tbody>
+</table>
+</div>
+<a class="table-download" href="medium-tables/11-experimental-environment.png" download>Download table 11 as PNG</a>
+</div>
+<p>All six tokenizers completed the full four-language evaluation.</p>
+<p>The experimental records include test-file hashes, tokenizer version information, and training metadata for the three custom vocabularies.</p>
+<p>All six tokenizers achieved 100% word-alignment coverage under the implemented alignment procedure.</p>
+<p>The custom tokenizers recorded zero unknown tokens on the evaluation sets. Qwen2.5's unknown-token count was unavailable because the evaluation procedure did not identify an unknown-token ID to count.</p>
+<p>For complete reproducibility, a public release should include the exact dataset-loading configuration, tokenizer revisions, preprocessing scripts, training configurations, saved tokenizer artifacts, raw evaluation outputs, and dependency files.</p>
+<h2>16. Future Research</h2>
+<p>This experiment provides a foundation for a broader investigation into Indic language modeling.</p>
+<p>The next experiments I intend to explore include:</p>
+<h3>Out-of-domain evaluation</h3>
+<p>Evaluate the existing tokenizers on independently sourced news articles, books, conversational text, and multilingual documents without retraining.</p>
+<h3>Stronger pretrained baselines</h3>
+<p>Compare against Indic-focused tokenizers, modern multilingual models, and additional vocabulary sizes.</p>
+<h3>Article-level splitting</h3>
+<p>Repeat the experiment using document-level separation to reduce potential correlations between training and test text.</p>
+<h3>Language-specific versus shared vocabularies</h3>
+<p>Train individual tokenizers for each language and compare them against the shared multilingual vocabulary under controlled vocabulary budgets.</p>
+<h3>Alternative tokenization algorithms</h3>
+<p>Compare BPE with Unigram and other segmentation strategies using identical training data.</p>
+<h3>Language-model integration</h3>
+<p>Investigate how specialized vocabularies affect a small language model trained under controlled computational budgets.</p>
+<h3>Systems benchmarking</h3>
+<p>Measure actual training throughput, inference latency, memory utilization, and downstream performance instead of inferring them from token-count reductions.</p>
+<h2>17. Conclusion</h2>
+<p>This experiment investigated whether a vocabulary specialized for Indian languages could reduce tokenization fragmentation and sequence lengths compared with selected general-purpose pretrained tokenizers.</p>
+<p>Using 797,888 balanced training lines and a held-out evaluation corpus containing 603,370 words, I trained and evaluated three SentencePiece BPE tokenizers.</p>
+<p>The custom 32K configuration achieved:</p>
+<ul>
+<li>1.69 pooled tokens per word.</li>
+<li>1.74 macro-averaged tokens per word.</li>
+<li>75.49% fewer tokens than Qwen2.5.</li>
+<li>78.66% fewer tokens than vocabulary-size-matched TinyLlama.</li>
+<li>87.42% fewer tokens than GPT-2.</li>
+<li>A pooled word-fragmentation rate of 40.04%.</li>
+</ul>
+<p>The central finding is not that general-purpose tokenizers are inherently inferior.</p>
+<p>Rather, it is that <strong>vocabulary allocation, training-data distribution, and language specialization can have substantial effects on how efficiently text is represented.</strong></p>
+<p>Tokenization is not merely a preprocessing detail. It is an engineering decision that shapes the sequences a language model receives.</p>
+<p>Understanding and improving this component is an important step toward building more efficient multilingual AI systems.</p>
+<p>The next challenge is determining whether these improvements generalize beyond Wikipedia and translate into measurable language-model and systems-level benefits.</p>
+<hr />
+<h2>References</h2>
+<ol>
+<li>
+<p>Kudo, T. and Richardson, J. (2018). <em>SentencePiece: A Simple and Language Independent Subword Tokenizer and Detokenizer for Neural Text Processing.</em> EMNLP 2018.<br />
+<a href="https://aclanthology.org/D18-2012/">https://aclanthology.org/D18-2012/</a></p>
+</li>
+<li>
+<p>Petrov, A. et al. (2023). <em>Language Model Tokenizers Introduce Unfairness Between Languages.</em> NeurIPS 2023.<br />
+<a href="https://arxiv.org/abs/2305.15425">https://arxiv.org/abs/2305.15425</a></p>
+</li>
+<li>
+<p>Ahia, O. et al. (2023). <em>Do All Languages Cost the Same? Tokenization in the Era of Commercial Language Models.</em> EMNLP 2023.<br />
+<a href="https://aclanthology.org/2023.emnlp-main.614/">https://aclanthology.org/2023.emnlp-main.614/</a></p>
+</li>
+<li>
+<p><em>IndicSuperTokenizer: An Optimized Tokenizer for Indic Multilingual LLMs.</em> (2025).<br />
+<a href="https://arxiv.org/abs/2511.03237v1">https://arxiv.org/abs/2511.03237v1</a></p>
+</li>
+<li>
+<p>AI4Bharat — IndicBERT.<br />
+<a href="https://indicnlp.ai4bharat.org/pages/indic-bert/">https://indicnlp.ai4bharat.org/pages/indic-bert/</a></p>
+</li>
+<li>
+<p>Wikimedia Wikipedia Dataset.<br />
+<a href="https://huggingface.co/datasets/wikimedia/wikipedia">https://huggingface.co/datasets/wikimedia/wikipedia</a></p>
+</li>
+</ol>
+<hr />
+<p><strong>Author's note</strong></p>
+<p>This project is part of my independent exploration of natural language processing, multilingual language models, tokenizer engineering, and LLM optimization.</p>
+<p>I welcome technical feedback, suggestions for stronger baselines, and opportunities to collaborate on Indic language-model research.</p>
+</article>
+<script>
+document.querySelector("#copy-article").addEventListener("click", async () => {
+  const status = document.querySelector("#copy-status");
+  const copy = document.querySelector("article").cloneNode(true);
+
+  for (const tableBlock of copy.querySelectorAll(".table-block")) {
+    const caption = document.createElement("p");
+    caption.textContent = tableBlock.querySelector("caption").textContent;
+    tableBlock.replaceWith(caption);
+  }
+
+  for (const figure of copy.querySelectorAll("figure")) {
+    const caption = document.createElement("p");
+    caption.textContent = figure.querySelector("figcaption").textContent;
+    figure.replaceWith(caption);
+  }
+
+  const plain = Array.from(copy.children, block => {
+    if (block.tagName === "UL" || block.tagName === "OL") {
+      const isOrdered = block.tagName === "OL";
+      return Array.from(block.children, (item, index) => {
+        const marker = isOrdered ? (block.start + index) + ". " : "• ";
+        return marker + item.textContent.trim();
+      }).join("\n");
+    }
+    return block.textContent.trim();
+  }).join("\n\n");
+
+  try {
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/html": new Blob([copy.innerHTML], {type: "text/html"}),
+      "text/plain": new Blob([plain], {type: "text/plain"})
+    })]);
+    status.textContent = "Article copied. Insert the table PNGs and charts at the numbered captions in Medium.";
+  } catch {
+    const fallback = document.createElement("textarea");
+    fallback.value = plain;
+    fallback.setAttribute("aria-label", "Article text for copying");
+    fallback.rows = 12;
+    fallback.style.width = "100%";
+    document.querySelector(".actions > textarea")?.remove();
+    document.querySelector(".actions").append(fallback);
+    fallback.select();
+    status.textContent = "Press Ctrl+C to copy the selected article text.";
+  }
+});
+</script>
+</body>
+</html>

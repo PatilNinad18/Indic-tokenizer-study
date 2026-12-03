@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Large / generated data (kept out of Git by default)
+data/raw/*
+data/processed/*
+data/processed_smoke/
+models/*
+results/smoke/
+plots/smoke/
+.cache/
+# Keep folder placeholders and the tiny sample corpus
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!models/.gitkeep
+!data/sample/
+
+# Notebooks / OS
+.ipynb_checkpoints/
+.DS_Store
+
+# Virtual environments
+.ai_venv/
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Large datasets and caches
+data/raw/
+data/processed/
+.cache/
+hf_cache/
+
+# IDE files
+.vscode/
+.idea/
+
+# Logs
+*.log

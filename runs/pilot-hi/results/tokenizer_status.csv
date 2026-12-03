@@ -1,0 +1,5 @@
+tokenizer,checkpoint,status,detail
+gpt2,gpt2,OK,vocab=50257; alignment=yes
+llama2_tinyllama,TinyLlama/TinyLlama-1.1B-Chat-v1.0,OK,vocab=32000; alignment=yes
+qwen2_5,Qwen/Qwen2.5-0.5B,OK,vocab=151665; alignment=yes
+spm_multi_v8000,S:\Indic_Tokenizer\indic-tokenizer-study\runs\pilot-hi\models\spm_multi_v8000\spm_multi_v8000.model,OK,vocab=8000

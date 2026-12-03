@@ -1,0 +1,82 @@
+{
+  "cleaning": {
+    "max_chars": 1000,
+    "min_chars": 10,
+    "min_script_ratio": 0.6,
+    "unicode_normalization": "NFC"
+  },
+  "config_file": "S:\\Indic_Tokenizer\\indic-tokenizer-study\\configs\\default.yaml",
+  "languages": {
+    "hi": {
+      "cleaned_total": {
+        "approx_size_mb": 5.343,
+        "bytes_utf8": 5342988,
+        "chars": 2054821,
+        "lines": 24343,
+        "words": 377701
+      },
+      "cleaning_report": {
+        "dropped": {
+          "duplicate": 807,
+          "empty": 6294,
+          "too_long": 3,
+          "too_short": 2287,
+          "wrong_script": 830
+        },
+        "lines_in": 34564,
+        "lines_kept": 24343
+      },
+      "license": "CC BY-SA 4.0 / GFDL (Wikipedia)",
+      "raw_files": [
+        "S:\\Indic_Tokenizer\\indic-tokenizer-study\\runs\\pilot-hi\\data\\raw\\hi.txt"
+      ],
+      "source": {
+        "config": "20231101.hi",
+        "license": "CC BY-SA 4.0 / GFDL (Wikipedia)",
+        "max_lines": 300000,
+        "name": "wikimedia/wikipedia",
+        "split": "train",
+        "text_field": "text",
+        "type": "hf_dataset"
+      },
+      "splits": {
+        "test": {
+          "approx_size_mb": 0.2632,
+          "bytes_utf8": 263217,
+          "chars": 101294,
+          "lines": 1217,
+          "path": "S:\\Indic_Tokenizer\\indic-tokenizer-study\\runs\\pilot-hi\\data\\processed\\hi\\test.txt",
+          "sha256": "e787ae2d27ec42fe2c5267318a8a66d2f38e89cda4f464017695e95fd777ad30",
+          "words": 18655
+        },
+        "train": {
+          "approx_size_mb": 4.8154,
+          "bytes_utf8": 4815413,
+          "chars": 1851718,
+          "lines": 21909,
+          "path": "S:\\Indic_Tokenizer\\indic-tokenizer-study\\runs\\pilot-hi\\data\\processed\\hi\\train.txt",
+          "sha256": "2a685adda981c5a82cf05fa274574789e62ebfbab5e6b400b18195b641fe58a3",
+          "words": 340362
+        },
+        "validation": {
+          "approx_size_mb": 0.2644,
+          "bytes_utf8": 264358,
+          "chars": 101809,
+          "lines": 1217,
+          "path": "S:\\Indic_Tokenizer\\indic-tokenizer-study\\runs\\pilot-hi\\data\\processed\\hi\\validation.txt",
+          "sha256": "a5ebadec3844c43f90b2d1cdf8de2ae1580cdf7d46c3f7632a4767eae987548d",
+          "words": 18684
+        }
+      }
+    }
+  },
+  "seed": 42,
+  "sentence_definition": "one line of the processed file (one example)",
+  "sentence_split": true,
+  "split_ratios": {
+    "test": 0.05,
+    "train": 0.9,
+    "validation": 0.05
+  },
+  "word_definition": "whitespace-separated chunks (Python str.split())"
+}

@@ -1,0 +1,57 @@
+{
+  "batch_size": 256,
+  "config_file": "S:\\Indic_Tokenizer\\indic-tokenizer-study\\configs\\default.yaml",
+  "contains_standin_tokenizers": false,
+  "languages": [
+    "hi",
+    "mr",
+    "ta",
+    "bn"
+  ],
+  "max_samples": null,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.13.1 (tags/v3.13.1:0671451, Dec  3 2024, 19:06:28) [MSC v.1942 64 bit (AMD64)]",
+  "seed": 42,
+  "special_tokens": "excluded from all counts (add_special_tokens=False)",
+  "split": "test",
+  "test_file_sha256": {
+    "bn": "2d0fde60aba580d1f4197bb1a6de901712eac06658c17ea5e14d63c25f311d2c",
+    "hi": "2d63e183e5a22ee7a72097ef2eae99c645cd062f13b56cf5241364a92b713d31",
+    "mr": "95e60797c2e831b0d7eb71367309dd5ca2f85ca5898288966f50c29057b4e659",
+    "ta": "1b191fd03db3bde38a924080801d29365eb492dd0ce5d7d45dd7a8d5c8a869af"
+  },
+  "tokenizer_registry": [
+    {
+      "checkpoint": "gpt2",
+      "description": "GPT-2 byte-level BPE, 50,257 vocab. A legacy BASELINE; NOT the tokenizer of current GPT models.",
+      "license": "Modified MIT (OpenAI GPT-2)",
+      "name": "gpt2",
+      "role": "baseline",
+      "type": "hf"
+    },
+    {
+      "checkpoint": "TinyLlama/TinyLlama-1.1B-Chat-v1.0",
+      "description": "Ungated Llama-2-family tokenizer. For Llama 3 use meta-llama/Meta-Llama-3-8B (gated: accept the license and set HF_TOKEN).",
+      "license": "Apache-2.0 (model card); tokenizer is the Llama-2 SentencePiece tokenizer, 32k vocab",
+      "name": "llama2_tinyllama",
+      "role": "baseline",
+      "type": "hf"
+    },
+    {
+      "checkpoint": "Qwen/Qwen2.5-0.5B",
+      "description": "Qwen2.5 byte-level BPE, ~151k vocab.",
+      "license": "Apache-2.0",
+      "name": "qwen2_5",
+      "role": "baseline",
+      "type": "hf"
+    }
+  ],
+  "versions": {
+    "numpy": "2.5.5",
+    "pandas": "3.1.1",
+    "sentencepiece": "0.2.3",
+    "tokenizers": "0.23.3",
+    "transformers": "5.24.1"
+  },
+  "word_definition": "whitespace-separated chunks (str.split())"
+}

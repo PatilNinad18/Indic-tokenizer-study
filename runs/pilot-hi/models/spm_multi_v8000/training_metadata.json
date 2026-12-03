@@ -1,0 +1,49 @@
+{
+  "actual_vocab_size": 8000,
+  "balance_mode": "lines",
+  "corpus_lines": 21909,
+  "corpus_sha256": "a70866264c812470d471d62791dbcac53609143da12a71c045c9b2e090419411",
+  "feasibility": {
+    "distinct_characters": 382,
+    "minimum_vocab_size": 643,
+    "warning": null,
+    "words": 340362
+  },
+  "kind": "sentencepiece",
+  "language": null,
+  "language_char_proportions": {
+    "hi": 1.0
+  },
+  "languages": [
+    "hi"
+  ],
+  "model_file": "S:\\Indic_Tokenizer\\indic-tokenizer-study\\runs\\pilot-hi\\models\\spm_multi_v8000\\spm_multi_v8000.model",
+  "model_sha256": "72844179b29cd93039afe3e68862fed4d3981300902c44705f9e400797c5cbaf",
+  "name": "spm_multi_v8000",
+  "note": "BPE training in SentencePiece is deterministic for identical input and num_threads=1. Compare vocab_sha256 to check reproducibility: the .model file also embeds the (temporary) input path, so model_sha256 can differ between runs even when the learned vocabulary is identical.",
+  "per_language": {
+    "hi": {
+      "chars": 1851718,
+      "lines": 21909,
+      "words": 340362
+    }
+  },
+  "requested_vocab_size": 8000,
+  "scope": "multilingual",
+  "seed": 42,
+  "sentencepiece_version": "0.2.3",
+  "spm_params": {
+    "byte_fallback": true,
+    "character_coverage": 0.9995,
+    "input_sentence_size": 0,
+    "minloglevel": 2,
+    "model_type": "bpe",
+    "normalization_rule_name": "identity",
+    "num_threads": 1,
+    "shuffle_input_sentence": false,
+    "vocab_size": 8000
+  },
+  "trained_on_split": "train",
+  "vocab_file": "S:\\Indic_Tokenizer\\indic-tokenizer-study\\runs\\pilot-hi\\models\\spm_multi_v8000\\spm_multi_v8000.vocab",
+  "vocab_sha256": "5f336a687df8264315975503ad943c2f516e460b0cac6c418a708a73adb50bd8"
+}

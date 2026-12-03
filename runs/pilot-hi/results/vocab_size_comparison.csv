@@ -1,0 +1,2 @@
+tokenizer,kind,vocab_size,language,tokens_per_word,tokens_per_sentence,chars_per_token,multi_token_word_pct,unk_tokens
+spm_multi_v8000,custom_multilingual,8000,hi,1.4562851782363977,22.322925225965488,3.7285677476349983,26.309300455641917,0.0

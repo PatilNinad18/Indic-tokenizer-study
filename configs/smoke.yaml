@@ -1,0 +1,57 @@
+# ---------------------------------------------------------------------------
+# SMOKE-TEST configuration: tiny sample corpus, no downloads, no GPU.
+# Results from this config are NOT research findings.
+# ---------------------------------------------------------------------------
+seed: 42
+languages: [hi, mr, ta, bn]
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed_smoke
+  models_dir: models/smoke
+  results_dir: results/smoke
+  plots_dir: plots/smoke
+
+data:
+  sources:
+    hi: {type: local_text, path: data/sample/hi.txt, license: "CC0 (synthetic smoke sample)"}
+    mr: {type: local_text, path: data/sample/mr.txt, license: "CC0 (synthetic smoke sample)"}
+    ta: {type: local_text, path: data/sample/ta.txt, license: "CC0 (synthetic smoke sample)"}
+    bn: {type: local_text, path: data/sample/bn.txt, license: "CC0 (synthetic smoke sample)"}
+  sentence_split: false
+  cache_raw: false
+  cleaning: {unicode_normalization: NFC, min_chars: 5, max_chars: 1000, min_script_ratio: 0.6}
+  split: {train: 0.70, validation: 0.15, test: 0.15}
+
+training:
+  vocab_sizes: [300, 400, 500]
+  language_specific_vocab_sizes: [150, 200, 250]
+  train_multilingual: true
+  train_language_specific: true
+  balance: lines
+  max_lines_per_language: null
+  character_coverage: 1.0
+  byte_fallback: false
+  num_threads: 1
+  model_type: bpe
+
+# Stand-in "baseline" for offline smoke tests ONLY. It is a small byte-level
+# BPE trained locally on the smoke training split. It is NOT GPT-2, Llama or Qwen.
+standin:
+  enabled: true
+  vocab_size: 400
+  dir_name: standin_bytelevel_bpe
+
+evaluation:
+  split: test
+  max_samples: null
+  batch_size: 8
+  min_alignment_coverage: 0.99
+  tokenizers:
+    - name: smoke_standin_bytelevel_bpe
+      type: hf
+      checkpoint: models/smoke/standin_bytelevel_bpe
+      role: baseline
+      standin: true
+      license: "n/a (trained locally)"
+      description: "SMOKE-TEST STAND-IN. Byte-level BPE trained on the sample corpus. Not a real pretrained tokenizer."

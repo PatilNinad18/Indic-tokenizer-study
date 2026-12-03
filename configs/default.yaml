@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------------
+# Default configuration for a REAL experiment (needs internet + real corpora).
+# Every path is relative to the repository root.
+# ---------------------------------------------------------------------------
+seed: 42
+languages: [hi, mr, ta, bn]
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  models_dir: models
+  results_dir: results
+  plots_dir: plots
+
+data:
+  # Choose ONE source type per language.
+  #   hf_dataset : stream a public Hugging Face dataset (needs internet)
+  #   local_text : your own UTF-8 file(s), one example per line
+  # Wikipedia dumps are CC BY-SA 4.0 / GFDL. Verify licenses of any other
+  # corpus yourself before use or redistribution. If a source is unreachable
+  # the pipeline STOPS with an error; it never invents substitute data.
+  sources:
+    hi: {type: hf_dataset, name: wikimedia/wikipedia, config: 20231101.hi, split: train, text_field: text, max_lines: 300000, license: "CC BY-SA 4.0 / GFDL (Wikipedia)"}
+    mr: {type: hf_dataset, name: wikimedia/wikipedia, config: 20231101.mr, split: train, text_field: text, max_lines: 300000, license: "CC BY-SA 4.0 / GFDL (Wikipedia)"}
+    ta: {type: hf_dataset, name: wikimedia/wikipedia, config: 20231101.ta, split: train, text_field: text, max_lines: 300000, license: "CC BY-SA 4.0 / GFDL (Wikipedia)"}
+    bn: {type: hf_dataset, name: wikimedia/wikipedia, config: 20231101.bn, split: train, text_field: text, max_lines: 300000, license: "CC BY-SA 4.0 / GFDL (Wikipedia)"}
+  sentence_split: true        # split paragraphs into sentences (danda / full stop / ? / !)
+  cache_raw: true             # store downloaded raw lines in raw_dir for offline re-runs
+  cleaning:
+    unicode_normalization: NFC   # NFC | NFKC | none  (NFC keeps all characters/diacritics)
+    min_chars: 10
+    max_chars: 1000
+    min_script_ratio: 0.6        # fraction of letters that must be in the language's script
+  split: {train: 0.90, validation: 0.05, test: 0.05}
+
+training:
+  vocab_sizes: [8000, 16000, 32000]
+  language_specific_vocab_sizes: null   # null = reuse vocab_sizes
+  train_multilingual: true
+  train_language_specific: false        # set true for the additional analysis
+  balance: lines                        # lines | chars | none  (multilingual mixture)
+  max_lines_per_language: 200000        # cap per language for training; null = all
+  character_coverage: 0.9995
+  byte_fallback: true                   # no <unk>; costs 256 vocabulary slots
+  num_threads: 1                        # 1 = deterministic; raise for speed
+  model_type: bpe
+
+evaluation:
+  split: test
+  max_samples: null                     # null = all test lines
+  batch_size: 256
+  min_alignment_coverage: 0.99          # below this, multi-token-word % is "unavailable"
+  tokenizers:
+    - name: gpt2
+      type: hf
+      checkpoint: gpt2
+      role: baseline
+      license: "Modified MIT (OpenAI GPT-2)"
+      description: "GPT-2 byte-level BPE, 50,257 vocab. A legacy BASELINE; NOT the tokenizer of current GPT models."
+    - name: llama2_tinyllama
+      type: hf
+      checkpoint: TinyLlama/TinyLlama-1.1B-Chat-v1.0
+      role: baseline
+      license: "Apache-2.0 (model card); tokenizer is the Llama-2 SentencePiece tokenizer, 32k vocab"
+      description: "Ungated Llama-2-family tokenizer. For Llama 3 use meta-llama/Meta-Llama-3-8B (gated: accept the license and set HF_TOKEN)."
+    - name: qwen2_5
+      type: hf
+      checkpoint: Qwen/Qwen2.5-0.5B
+      role: baseline
+      license: "Apache-2.0"
+      description: "Qwen2.5 byte-level BPE, ~151k vocab."
