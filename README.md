@@ -179,3 +179,12 @@ For a longer account of the study, see the [benchmark article](docs/medium-artic
 | A baseline shows `FAILED` | Read the `detail` column in `tokenizer_status.csv`. Check the connection and checkpoint, then rerun evaluation. |
 | SentencePiece reports a vocabulary size error | For a small corpus, try a smaller `--vocab-size`. Use more training text for large vocabularies. |
 | Transformers reports that PyTorch is missing | Tokenizer evaluation runs without PyTorch. |
+
+
+## Research Article
+
+I have published a detailed technical article on Medium covering
+the research methodology, dataset preparation, tokenizer training,
+benchmark results, vocabulary scaling, and experimental limitations.
+
+📖 **[I Trained a Custom Tokenizer That Uses 75% Fewer Tokens Than Qwen2.5 on Four Indian Languages](https://medium.com/@ninadpatil2518/i-trained-a-custom-tokenizer-that-uses-75-fewer-tokens-than-qwen2-5-on-four-indian-languages-b63afa9355e5)**
